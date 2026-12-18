@@ -1,17 +1,22 @@
 # Private hosted test
 
-The checked-in Fly configuration is a template. It does not establish that the domain is owned, linked or serving MindQ. No automatic deployment runs on GitHub push. Creating machines, volumes, certificates or network resources may incur charges.
+## Vercel pilot
 
-## MindQ hostname and GoDaddy cutover
+Use Vercel Hobby only for eligible personal, noncommercial tests. Check the [Hobby terms](https://vercel.com/legal/terms) and [Blob limits](https://vercel.com/docs/vercel-blob/usage-and-pricing) before deployment. The pilot keeps one encrypted SQLite snapshot in private Blob storage. Each stateful request loads it into a temporary directory and a mutation conditionally replaces it using the prior ETag. Conflicting requests retry against the latest state. This trades efficiency for a small deployment footprint. The snapshot has an 8 MiB limit. Storage, operations, bandwidth or compute limits can interrupt access. Avoid leaving the queue open unnecessarily. Use a managed transactional database for larger workloads.
 
-The planned origin is `https://www.mindcueapp.com`. Both Claude and ChatGPT should use `https://www.mindcueapp.com/mcp` directly. Avoid redirects for MCP and OAuth discovery. The Fly app name is a placeholder until provisioned.
+1. Create a dedicated Vercel project with the Other preset, Node 24, and a private Blob store connected to production only. The integration supplies BLOB_READ_WRITE_TOKEN. Use a new store, never a local database upload.
+2. Set MINDQ_STORAGE to blob and PUBLIC_ORIGIN to the exact HTTPS origin with no trailing slash. Set separate sensitive values for MINDQ_INVITE and MINDQ_DATA_KEY. Generate each with 32 random bytes encoded as 64 lowercase hex characters. Back up the encryption key securely before provisioning your own deployment. Losing or replacing it makes the old snapshot unreadable. Rotate the invitation independently.
+3. Run npm ci and npm test. Deploy with the Vercel CLI from a clean checkout using vercel.json. Exclude all credentials, databases and local notes. Verify /healthz on the production deployment before assigning the domain.
+4. Attach only the intended hostname. When www already points at Vercel on the same account, move that domain between projects in Vercel. Leave the apex, nameservers and mail records alone. Test the endpoints and connections described below. The canonical origin for the MindQ pilot is https://www.mindcueapp.com and the MCP URL is https://www.mindcueapp.com/mcp.
 
-After the new host is healthy, request a certificate for the exact www hostname. Complete any ownership checks using the records supplied by the host. In [GoDaddy DNS](https://www.godaddy.com/en/help/edit-a-cname-record-19237), save the current www CNAME target and TTL for rollback. Edit that single CNAME to the verified hostname supplied by the new host. Do not put a URL or /mcp path in DNS. Leave the apex, nameservers and mail records untouched. If the cutover fails, restore the saved www target and TTL.
+## Alternative single-machine deployment
+
+The Fly configuration is a template. Provisioning may incur charges. Do not set MINDQ_STORAGE for this option.
 
 ## Before provisioning
 
 - Confirm control of the intended domain with the registrar and authoritative nameservers. Replace the example application name, region and PUBLIC_ORIGIN in fly.toml for your installation. Use an HTTPS origin without a trailing slash. Do not use someone else's domain. Use a dedicated hostname and one trusted TLS reverse proxy. Keep the container port private.
-- Use a single machine and one persistent volume mounted at /data. The SQLite database is created empty. Do not upload a developer database. Protect backups and test restoration separately. Authorization requests and unused authorization codes expire on restart.
+- Use a single machine and one persistent volume mounted at /data. The SQLite database is created empty. Do not upload a developer database. Protect backups and test restoration separately. Pending consents and authorization codes have short expiration times and are stored in the database.
 - Generate an invitation with at least 32 random bytes using a password manager. Supply MINDQ_INVITE through the host's secrets facility before starting the app. Never commit it. Only share the invitation with trusted testers. Rotate it after onboarding. It gates registration only.
 - Run `npm ci`, `npm test`, `flyctl config validate --strict` and `docker build -t mindq:preview .` locally first. Chrome is required for the browser tests.
 

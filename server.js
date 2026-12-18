@@ -2,6 +2,7 @@ import express from "express";
 import { rateLimit } from "express-rate-limit";
 import { timingSafeEqual } from "node:crypto";
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes, createHash, scryptSync } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -9,16 +10,21 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { z } from "zod";
 import { mountOAuth } from "./oauth.js";
 process.umask(0o077);
-const app = express(),
-  port = Number(process.env.PORT || 4199),
-  db = new DatabaseSync(process.env.DB || "mindq.db");
+export const app = express();
+const port = Number(process.env.PORT || 4199);
+const snapshots = process.env.MINDQ_STORAGE === "blob";
+const context = new AsyncLocalStorage();
+const local = snapshots ? null : new DatabaseSync(process.env.DB || "mindq.db");
+function database() {
+  return context.getStore() ?? local;
+}
 const hosted = Boolean(process.env.PUBLIC_ORIGIN);
 const origin = process.env.PUBLIC_ORIGIN || "http://127.0.0.1:" + port;
 if (hosted) {
   if (
     new URL(origin).protocol !== "https:" ||
     new URL(origin).origin !== origin ||
-    !process.env.DB ||
+    (!snapshots && !process.env.DB) ||
     !(process.env.MINDQ_INVITE?.length >= 32)
   )
     throw Error(
@@ -29,22 +35,35 @@ if (hosted) {
 app.disable("x-powered-by");
 const key = () => randomBytes(32).toString("hex"),
   hash = (s) => createHash("sha256").update(s).digest("hex");
-db.exec(`
+const one = (sql, ...args) =>
+    database()
+      .prepare(sql)
+      .get(...args),
+  run = (sql, ...args) =>
+    database()
+      .prepare(sql)
+      .run(...args),
+  all = (sql, ...args) =>
+    database()
+      .prepare(sql)
+      .all(...args);
+
+function initialize(db) {
+  db.exec(`
+CREATE TABLE IF NOT EXISTS clients(id TEXT PRIMARY KEY, metadata TEXT);
+CREATE TABLE IF NOT EXISTS refresh(token TEXT PRIMARY KEY, client TEXT, agent INTEGER, expires INTEGER);
+CREATE TABLE IF NOT EXISTS oauth_grants(id TEXT PRIMARY KEY, kind TEXT, data TEXT, expires INTEGER);
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,email TEXT UNIQUE,salt TEXT,password TEXT,mode TEXT DEFAULT 'Manual');
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,u INTEGER,expires INTEGER);
 CREATE TABLE IF NOT EXISTS agents(id INTEGER PRIMARY KEY,u INTEGER,name TEXT,provider TEXT,device TEXT,token TEXT UNIQUE,last INTEGER, UNIQUE(u,name));
 CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY,u INTEGER,title TEXT,context TEXT,creator TEXT,provider TEXT,device TEXT,created INTEGER,status TEXT DEFAULT 'Queued',owner TEXT,notes TEXT DEFAULT '',version INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS permits(token TEXT PRIMARY KEY,agent INTEGER,expires INTEGER);
 `);
-const one = (sql, ...args) => db.prepare(sql).get(...args),
-  run = (sql, ...args) => db.prepare(sql).run(...args),
-  all = (sql, ...args) => db.prepare(sql).all(...args);
-
-db.exec("BEGIN IMMEDIATE");
-if (
-  !one("SELECT name FROM sqlite_master WHERE type='table' AND name='spaces'")
-) {
-  db.exec(`
+  db.exec("BEGIN IMMEDIATE");
+  if (
+    !one("SELECT name FROM sqlite_master WHERE type='table' AND name='spaces'")
+  ) {
+    db.exec(`
 CREATE TABLE spaces(u INTEGER, name TEXT, PRIMARY KEY(u,name));
 ALTER TABLE tasks ADD COLUMN space TEXT NOT NULL DEFAULT 'Personal';
 ALTER TABLE agents ADD COLUMN space TEXT NOT NULL DEFAULT 'Personal';
@@ -53,13 +72,21 @@ CREATE TABLE approvals(id TEXT PRIMARY KEY, agent INTEGER, intent TEXT, expires 
 UPDATE users SET mode='Manual';
 DELETE FROM permits;
 `);
-}
-db.exec(`
+  }
+  db.exec(`
 CREATE TABLE IF NOT EXISTS task_counter(id INTEGER PRIMARY KEY CHECK(id=1), value INTEGER);
 INSERT OR IGNORE INTO task_counter SELECT 1,coalesce(max(id),0) FROM tasks;
 CREATE INDEX IF NOT EXISTS task_queue ON tasks(u,space,status,created);
 PRAGMA secure_delete=ON;
 COMMIT;`);
+}
+if (local) initialize(local);
+export function withSnapshot(db, fn) {
+  return context.run(db, () => {
+    initialize(db);
+    return fn();
+  });
+}
 function spaceFor(u, raw) {
   const space = short.max(40).parse(raw ?? "Personal");
   check(
@@ -245,6 +272,7 @@ function sample(u) {
       );
   });
 }
+const parseBody = express.json({ limit: "40kb" });
 app.get("/healthz", (req, res) =>
   res.json({ ready: one("SELECT 1 AS ready").ready === 1 }),
 );
@@ -280,7 +308,9 @@ app.use(
       return res.sendStatus(403);
     next();
   },
-  express.json({ limit: "40kb" }),
+  // The SDK parses registration bodies itself. Parse each stream once.
+  (req, res, next) =>
+    req.path === "/register" ? next() : parseBody(req, res, next),
   express.static("public"),
 );
 if (hosted) {
@@ -299,7 +329,12 @@ app.post("/mcp", async (req, res) => {
       `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"`,
     );
   check(a, "Invalid agent key", 401);
-  run("UPDATE agents SET last=? WHERE id=?", Date.now(), a.id);
+  run(
+    "UPDATE agents SET last=? WHERE id=? AND (last IS NULL OR last<?)",
+    Date.now(),
+    a.id,
+    Date.now() - 60000,
+  );
   const server = new McpServer(
     { name: "MindQ", version: "1.0.0" },
     {
@@ -693,7 +728,8 @@ app.use((e, req, res, next) =>
           : "Server error",
   }),
 );
-app.listen(port, hosted ? "0.0.0.0" : "127.0.0.1", (err) => {
-  if (err) throw err;
-  console.log("MindQ " + origin);
-});
+if (!snapshots)
+  app.listen(port, hosted ? "0.0.0.0" : "127.0.0.1", (err) => {
+    if (err) throw err;
+    console.log("MindQ " + origin);
+  });

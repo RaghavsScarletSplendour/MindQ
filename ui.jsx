@@ -126,13 +126,18 @@ function App() {
   }
   useEffect(() => {
     refresh();
-    let t = setInterval(refresh, 5000);
+    function resume() {
+      if (!document.hidden) refresh();
+    }
+    document.addEventListener("visibilitychange", resume);
+    let t = setInterval(resume, location.protocol === "https:" ? 60000 : 5000);
     const esc = (e) => {
       if (e.key === "Escape") open();
     };
     window.addEventListener("keydown", esc);
     return () => {
       clearInterval(t);
+      document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("keydown", esc);
     };
   }, []);
@@ -736,6 +741,14 @@ function App() {
                     placeholder="10 or more characters"
                   />
                 </label>
+                {db.hosted && (
+                  <p>
+                    Private test. Use fictional tasks only.{" "}
+                    <a href="/privacy" target="_blank" rel="noreferrer">
+                      Privacy notice
+                    </a>
+                  </p>
+                )}
                 {db.hosted && modal === "Create account" && (
                   <label>
                     Invitation code

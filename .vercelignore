@@ -1,0 +1,13 @@
+.git
+.vercel
+*.db*
+*.sqlite*
+*.zip
+.env*
+*.pem
+*.key
+node_modules
+Supermemory research.md
+plugins
+.agents
+public/app.js

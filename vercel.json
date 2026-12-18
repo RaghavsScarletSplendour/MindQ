@@ -1,0 +1,14 @@
+{
+  "framework": null,
+  "buildCommand": "npm run build",
+  "outputDirectory": "public",
+  "functions": {
+    "api/router.js": { "includeFiles": "PRIVACY.md", "maxDuration": 30 }
+  },
+  "rewrites": [
+    {
+      "source": "/:path((?:api/.*|mcp|healthz|privacy|authorize|register|token|\\.well-known/.*))",
+      "destination": "/api/router?__route=:path"
+    }
+  ]
+}

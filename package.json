@@ -4,7 +4,7 @@
   "description": "Shared task queue for MCP agents",
   "main": "server.js",
   "scripts": {
-    "test": "npm run build && node test.js && node hosted-test.js",
+    "test": "npm run build && node test.js && node hosted-test.js && node snapshot-test.js",
     "start": "npm run build && node server.js",
     "build": "esbuild ui.jsx --bundle --minify --outfile=public/app.js"
   },
@@ -14,8 +14,10 @@
   "type": "module",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.0",
+    "@vercel/blob": "^2.9.0",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.6",
+    "light-my-request": "6.6.0",
     "lucide-react": "^1.94.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -25,5 +27,13 @@
     "esbuild": "^0.28.2",
     "playwright": "^1.66.0",
     "prettier": "^3.10.3"
+  },
+  "overrides": {
+    "@vercel/cli-config": {
+      "zod": "$zod"
+    }
+  },
+  "engines": {
+    "node": "24.x"
   }
 }

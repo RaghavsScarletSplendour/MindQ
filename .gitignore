@@ -10,3 +10,4 @@ public/app.js
 *.zip
 .DS_Store
 Supermemory research.md
+.vercel/

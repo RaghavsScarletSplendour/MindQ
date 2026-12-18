@@ -6,7 +6,7 @@ import {
 } from "@modelcontextprotocol/sdk/server/auth/errors.js";
 import { z } from "zod";
 
-// Hosted connections require a provider callback. Pending grants never survive a restart.
+// Hosted connections require a provider callback. Short-lived grants must survive instance changes.
 export function mountOAuth({
   app,
   origin,
@@ -20,20 +20,28 @@ export function mountOAuth({
 }) {
   const issuerUrl = new URL(origin),
     resourceServerUrl = new URL("/mcp", issuerUrl);
-  run("CREATE TABLE IF NOT EXISTS clients(id TEXT PRIMARY KEY, metadata TEXT)");
-  run(
-    "CREATE TABLE IF NOT EXISTS refresh(token TEXT PRIMARY KEY, client TEXT, agent INTEGER, expires INTEGER)",
-  );
-  const pending = new Map(),
-    codes = new Map();
-  function put(map, data, ttl) {
-    for (const [k, v] of map) if (v.expires <= Date.now()) map.delete(k);
-    const id = key();
-    map.set(hash(id), { ...data, expires: Date.now() + ttl });
+  const pending = "consent",
+    codes = "code";
+  function put(kind, data, ttl) {
+    run("DELETE FROM oauth_grants WHERE expires<=?", Date.now());
+    const id = key(),
+      expires = Date.now() + ttl;
+    run(
+      "INSERT INTO oauth_grants VALUES(?,?,?,?)",
+      hash(id),
+      kind,
+      JSON.stringify({ ...data, expires }),
+      expires,
+    );
     return id;
   }
-  function lookup(map, id, client) {
-    const v = map.get(hash(id));
+  function lookup(kind, id, client) {
+    const row = one(
+      "SELECT data FROM oauth_grants WHERE kind=? AND id=?",
+      kind,
+      hash(id),
+    );
+    const v = row && JSON.parse(row.data);
     if (
       !v ||
       v.expires <= Date.now() ||
@@ -142,7 +150,7 @@ export function mountOAuth({
       validateResource(resource);
       const grant = lookup(codes, code, client);
       if (grant.redirectUri !== redirect) throw new InvalidGrantError();
-      codes.delete(hash(code));
+      run("DELETE FROM oauth_grants WHERE id=?", hash(code));
       const { u, name, space, device } = grant;
       const agent = run(
         "INSERT INTO agents(u,name,space,provider,device) VALUES(?,?,?,?,?)",
@@ -207,7 +215,7 @@ export function mountOAuth({
         put(codes, { ...p, u, space, name, device }, 60000),
       );
     }
-    pending.delete(hash(request));
+    run("DELETE FROM oauth_grants WHERE id=?", hash(request));
     res.json({ redirect: target.href });
   });
 }
