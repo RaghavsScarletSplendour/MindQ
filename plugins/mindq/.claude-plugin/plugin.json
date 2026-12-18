@@ -1,0 +1,1 @@
+{"name":"mindq","author":{"name":"MindQ contributors"},"license":"MIT","version":"1.0.0","description":"Route deferred tasks to a local MindQ space with prompt and session hooks."}

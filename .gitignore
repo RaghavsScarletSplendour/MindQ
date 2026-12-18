@@ -1,0 +1,12 @@
+node_modules/
+*.db*
+public/app.js
+.env
+
+.env.*
+*.sqlite*
+*.pem
+*.key
+*.zip
+.DS_Store
+Supermemory research.md

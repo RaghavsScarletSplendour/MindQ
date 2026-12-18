@@ -1,0 +1,1 @@
+{"name":"mindq","version":"1.0.0","description":"Route deferred tasks to a local MindQ space.","hooks":"./hooks/hooks.json","mcpServers":"./.mcp.json"}

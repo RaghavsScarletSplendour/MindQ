@@ -1,0 +1,6 @@
+{
+  "name": "mindq",
+  "version": "1.0.0",
+  "description": "Route deferred tasks to a local MindQ space.",
+  "extensions": { "com.openai": { "hooks": "./hooks/hooks.json" } }
+}

@@ -1,0 +1,12 @@
+**
+!package.json
+!package-lock.json
+!server.js
+!oauth.js
+!ui.jsx
+!public/
+public/**
+!public/index.html
+!public/style.css
+!PRIVACY.md
+!container.js
