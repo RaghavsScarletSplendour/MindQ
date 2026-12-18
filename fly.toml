@@ -1,9 +1,9 @@
-app = "mindqapp"
+app = "mindcueapp"
 primary_region = "bom"
 [build]
   dockerfile = "Dockerfile"
 [env]
-  PUBLIC_ORIGIN = "https://mindqapp.com"
+  PUBLIC_ORIGIN = "https://www.mindcueapp.com"
   PORT = "8080"
   DB = "/data/mindq.db"
 [[mounts]]

@@ -2,6 +2,12 @@
 
 The checked-in Fly configuration is a template. It does not establish that the domain is owned, linked or serving MindQ. No automatic deployment runs on GitHub push. Creating machines, volumes, certificates or network resources may incur charges.
 
+## MindQ hostname and GoDaddy cutover
+
+The planned origin is `https://www.mindcueapp.com`. Both Claude and ChatGPT should use `https://www.mindcueapp.com/mcp` directly. Avoid redirects for MCP and OAuth discovery. The Fly app name is a placeholder until provisioned.
+
+After the new host is healthy, request a certificate for the exact www hostname. Complete any ownership checks using the records supplied by the host. In [GoDaddy DNS](https://www.godaddy.com/en/help/edit-a-cname-record-19237), save the current www CNAME target and TTL for rollback. Edit that single CNAME to the verified hostname supplied by the new host. Do not put a URL or /mcp path in DNS. Leave the apex, nameservers and mail records untouched. If the cutover fails, restore the saved www target and TTL.
+
 ## Before provisioning
 
 - Confirm control of the intended domain with the registrar and authoritative nameservers. Replace the example application name, region and PUBLIC_ORIGIN in fly.toml for your installation. Use an HTTPS origin without a trailing slash. Do not use someone else's domain. Use a dedicated hostname and one trusted TLS reverse proxy. Keep the container port private.
